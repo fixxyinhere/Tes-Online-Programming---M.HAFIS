@@ -1,0 +1,90 @@
+version: '3.8'
+
+# ============================================================
+#  Docker Compose - Garuda Cyber Indonesia Technical Test
+#  Jalankan semua stack sekaligus dengan: docker-compose up -d
+# ============================================================
+
+services:
+
+  # ── MySQL Database ────────────────────────────────────────
+  db:
+    image: mysql:8.0
+    container_name: garuda_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: garuda_cyber_db
+      MYSQL_USER: garuda_user
+      MYSQL_PASSWORD: garuda_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-psecret"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - garuda_network
+
+  # ── Laravel Backend ───────────────────────────────────────
+  backend:
+    build:
+      context: ./laravel
+      dockerfile: Dockerfile
+    container_name: garuda_backend
+    restart: unless-stopped
+    environment:
+      APP_NAME: "Garuda Cyber App"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: garuda_cyber_db
+      DB_USERNAME: garuda_user
+      DB_PASSWORD: garuda_pass
+      SANCTUM_STATEFUL_DOMAINS: localhost:3000
+      FRONTEND_URL: http://localhost:3000
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./laravel:/var/www/html
+      - /var/www/html/vendor  # Exclude vendor from mount
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - garuda_network
+
+  # ── Next.js Frontend ──────────────────────────────────────
+  frontend:
+    build:
+      context: ./nextjs
+      dockerfile: Dockerfile
+    container_name: garuda_frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - garuda_network
+
+# ── Volumes ───────────────────────────────────────────────
+volumes:
+  db_data:
+    driver: local
+
+# ── Networks ──────────────────────────────────────────────
+networks:
+  garuda_network:
+    driver: bridge
